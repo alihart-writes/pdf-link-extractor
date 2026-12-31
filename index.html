@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autonomous Archive — PDF Link Extractor</title>
+<style>
+:root{color-scheme:light dark;--accent:#a42b35;--panel:rgba(128,128,128,.08);--border:rgba(128,128,128,.3)}
+*{box-sizing:border-box}body{font:16px/1.5 system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:24px}h1{font-size:clamp(26px,5vw,42px);line-height:1.12;margin:6px 0 12px;letter-spacing:-.045em}h2{font-size:20px;margin:0 0 12px}header{border-top:5px solid var(--accent);padding:16px 0 20px}p{margin:6px 0 14px}small,.muted{opacity:.75}section{border:1px solid var(--border);border-radius:12px;padding:18px;margin:0 0 16px}label{display:block;font-weight:650;margin:10px 0 6px}textarea,input:not([type=checkbox]){font:inherit;width:100%;padding:10px;border:1px solid var(--border);border-radius:7px;background:var(--panel);color:inherit}textarea{min-height:155px;resize:vertical}button{font:inherit;font-weight:650;padding:10px 15px;border:1px solid var(--border);border-radius:7px;color:inherit;background:var(--panel);cursor:pointer}button.primary{background:#9b2630;border-color:#9b2630;color:white}button:disabled{opacity:.45;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}.stats div{padding:12px;border-radius:8px;background:var(--panel)}.stats strong{display:block;font-size:25px}.scroll{overflow:auto;max-height:400px;margin-top:12px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:9px;vertical-align:top;border-bottom:1px solid var(--border)}th{position:sticky;top:0;background:Canvas}td.url{overflow-wrap:anywhere;min-width:180px}a{color:inherit}#status{min-height:24px}#files{display:block}.note{font-size:14px}input[type=checkbox]{width:18px;height:18px;vertical-align:middle} .brand{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+</style>
+</head>
+<body>
+<header><div class="brand">The Autonomous Archive</div><h1>PDF link extractor</h1><p>Turn saved webpages, bookmark files and catalog exports into an Are.na-ready bookmark file. Runs entirely offline.</p></header>
+<section><h2>1. Add sources</h2><label for="files">Saved HTML, CSV, JSON, XML or text files</label><input id="files" type="file" multiple accept=".html,.htm,.txt,.csv,.json,.xml,.md,.url,.tsv"><label for="paste">Or paste links, page HTML or catalog text</label><textarea id="paste" placeholder="Paste one or more URLs, HTML, CSV or JSON"></textarea><label for="base">Original page URL (optional)</label><input id="base" type="url" placeholder="https://example.org/catalog/"><small>Used only to resolve relative links. A saved HTML file's declared base URL takes precedence.</small>
+<div class="actions"><button class="primary" id="extract">Extract PDF links</button><button id="clear">Clear</button></div><p id="status" role="status" aria-live="polite"></p></section>
+<section><h2>2. Review results</h2><div class="stats"><div><small>PDF-pattern URLs</small><strong id="confirmed">0</strong></div><div><small>PDF-labelled candidates</small><strong id="candidates">0</strong></div><div><small>Duplicates removed</small><strong id="duplicates">0</strong></div><div><small>Unresolved links</small><strong id="unresolved">0</strong></div></div>
+<p class="note">A PDF-pattern URL has a .pdf path; a candidate is an HTML link explicitly marked as PDF but without a .pdf path. These classifications are not live accessibility or rights checks. Export only links you are entitled to redistribute.</p><label><input type="checkbox" id="include"> Include unverified PDF-labelled candidates in exports</label><div class="scroll"><table><thead><tr><th>Title / label</th><th>URL</th><th>Classification</th><th>Source</th></tr></thead><tbody id="results"></tbody></table></div><p id="preview"></p></section>
+<section><h2>3. Export</h2><div class="actions"><button id="html" class="primary" disabled>Are.na bookmark HTML</button><button id="csv" disabled>CSV index</button><button id="txt" disabled>URL list</button><button id="report" disabled>Extraction report</button></div><p class="note">Open <a href="https://www.are.na/import">Are.na Import</a> in your browser and choose the bookmark HTML file if your account supports importing. Alternatively, use the TXT list for manual link entry. No PDFs are downloaded or uploaded by this tool.</p></section>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const csvCell=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
+function normalize(raw,base){
+  raw=String(raw??"").trim();
+  if(!raw || raw.startsWith('#')) return null;
+  try{const u=base?new URL(raw,base):new URL(raw);
+  if(!["http:","https:"].includes(u.protocol)||u.username||u.password)return null;
+  u.hash=""; return u.href;}catch{return null;}
+}
+function isPdf(u){try{return /\.pdf$/i.test(decodeURIComponent(new URL(u).pathname));}catch{return false;}}
+function namedPdf(label){return /(?:\bpdf\b|application\/pdf)/i.test(label||"");}
+function nameFromUrl(u){try{return decodeURIComponent(new URL(u).pathname.split("/").filter(Boolean).pop()||u);}catch{return u;}}
+let rows=[],duplicates=0,unresolved=0,sourceCount=0;
+function extractSource(text,name,preferredBase,add){
+ const template=document.createElement("template");template.innerHTML=text;
+ const declaredBase=template.content.querySelector("base[href]")?.getAttribute("href");
+ const base=normalize(declaredBase,preferredBase)||normalize(preferredBase);
+ for(const a of template.content.querySelectorAll("a[href],area[href],link[href],embed[src],object[data],iframe[src]")){
+   const raw=a.getAttribute("href")??a.getAttribute("src")??a.getAttribute("data");
+   const label=(a.textContent||a.getAttribute("title")||a.getAttribute("aria-label")||"").trim();
+   const evidence=[label,a.getAttribute("type"),a.getAttribute("download")].join(" ");
+   add(raw,base,label,name,namedPdf(evidence));
+ }
+ // Extract absolute links from text, catalog CSV, JSON, and XML. JSON escaping is decoded.
+ const textOnly=/<(?:a|area|link|embed|object|iframe|html|body|base)\b/i.test(text)?template.content.textContent:text;
+ const plain=textOnly.replace(/\\\//g,"/").replace(/\\u0026/gi,"&").replace(/&amp;/gi,"&");
+ const matches=plain.match(/https?:\/\/[^\s"'<>\\]+/gi)||[];
+ for(let raw of matches){raw=raw.replace(/[),;\]}]+$/g,"");const url=normalize(raw);if(url&&isPdf(url))add(raw,null,"",name,false);}
+ // A plain line can also contain a relative PDF path.
+ for(const line of text.split(/\r?\n/)){const raw=line.trim();if(/^\.?\.?\//.test(raw)&&!/[\s"'<>]/.test(raw)&&/\.pdf(?:[?#]|$)/i.test(raw))add(raw,base,"",name,false);}
+}
+function scan(sources){
+ const seen=new Map();duplicates=0;unresolved=0;sourceCount=sources.length;
+ const add=(raw,base,label,source,candidate)=>{
+  const url=normalize(raw,base);
+  if(!url){if(candidate||/\.pdf(?:[?#]|$)/i.test(raw||""))unresolved++;return;}
+  const direct=isPdf(url);if(!direct&&!candidate)return;
+  const existing=seen.get(url);
+  if(existing){duplicates++;if(label&&existing.title===nameFromUrl(url))existing.title=label;if(!existing.sources.includes(source)) existing.sources.push(source);return;}
+  seen.set(url,{url,title:label||nameFromUrl(url),kind:direct?"PDF-pattern":"PDF-labelled candidate",sources:[source]});
+ };
+ for(const s of sources)extractSource(s.text,s.name,s.base,add);
+ rows=[...seen.values()].sort((a,b)=>(a.kind==="PDF-pattern"?0:1)-(b.kind==="PDF-pattern"?0:1)||a.title.localeCompare(b.title));render();
+}
+function selected(){return rows.filter(r=>r.kind==="PDF-pattern"||el("include").checked);}
+function render(){
+ el("confirmed").textContent=rows.filter(r=>r.kind==="PDF-pattern").length;el("candidates").textContent=rows.filter(r=>r.kind!=="PDF-pattern").length;
+ el("duplicates").textContent=duplicates;el("unresolved").textContent=unresolved;
+ const body=el("results");body.replaceChildren();
+ for(const r of rows.slice(0,500)){
+   const tr=document.createElement("tr");for(const [i,t] of [r.title,r.url,r.kind,r.sources.join("; ")].entries()){const td=document.createElement("td");td.textContent=t;if(i===1)td.className="url";tr.append(td);}body.append(tr);
+ }
+ el("preview").textContent=rows.length>500?"Showing first 500 links; exports include all selected links.":"";
+ for(const id of ["html","csv","txt"])el(id).disabled=selected().length===0;
+ el("report").disabled=sourceCount===0;
+}
+function bookmarks(list){return '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Autonomous Archive PDF Links</TITLE>\n<H1>Autonomous Archive PDF Links</H1>\n<DL><p>\n'+list.map(r=>'    <DT><A HREF="'+esc(r.url)+'">'+esc(r.title)+'</A>').join("\n")+'\n</DL><p>\n';}
+function save(name,body,type){const a=document.createElement("a");const url=URL.createObjectURL(new Blob([body],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+el("extract").addEventListener("click",async()=>{
+  const btn=el("extract");btn.disabled=true;el("status").textContent="Reading sources…";
+  try{const base=el("base").value.trim(),sources=[];for(const f of el("files").files)sources.push({name:f.name,text:await f.text(),base});
+  const pasted=el("paste").value.trim();if(pasted)sources.push({name:"Pasted content",text:pasted,base});
+  if(!sources.length){el("status").textContent="Select a source file or paste content first.";return;}
+  scan(sources);el("status").textContent="Processed "+sourceCount+" source(s); found "+rows.length+" unique PDF-related URLs. No network requests were made.";
+  }catch(e){el("status").textContent="Could not process source: "+e.message;}finally{btn.disabled=false;}
+});
+el("clear").onclick=()=>{el("files").value="";el("paste").value="";el("base").value="";el("include").checked=false;rows=[];duplicates=unresolved=sourceCount=0;el("status").textContent="";render();};
+el("include").onchange=render;
+el("html").onclick=()=>save("pdf-links.html",bookmarks(selected()),"text/html;charset=utf-8");
+el("txt").onclick=()=>save("pdf-links.txt",selected().map(r=>r.url).join("\n")+"\n","text/plain;charset=utf-8");
+el("csv").onclick=()=>save("pdf-index.csv",["title,url,classification,source,live_validation",...selected().map(r=>[r.title,r.url,r.kind,r.sources.join("; "),"not checked"].map(csvCell).join(","))].join("\r\n")+"\r\n","text/csv;charset=utf-8");
+el("report").onclick=()=>save("pdf-extraction-report.txt",["AUTONOMOUS ARCHIVE | PDF LINK EXTRACTION","Sources processed: "+sourceCount,"PDF-pattern URLs: "+rows.filter(r=>r.kind==="PDF-pattern").length,"PDF-labelled candidates: "+rows.filter(r=>r.kind!=="PDF-pattern").length,"Duplicate occurrences: "+duplicates,"Unresolved PDF-related links: "+unresolved,"Selected for export: "+selected().length,"Live accessibility and redistribution rights: not checked.","No PDF downloads or network requests were made."].join("\n")+"\n","text/plain;charset=utf-8");
+</script>
+</body>
+</html>
