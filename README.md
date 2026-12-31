@@ -1,25 +1,21 @@
-# The Autonomous Archive — PDF Link Extractor
+# Autonomous Archive — live PDF link crawler
 
-An offline-first, client-side tool for extracting PDF-related URLs from saved webpages, catalogs and pasted text. Exports an Are.na-compatible HTML bookmark file, CSV index, URL list and extraction report.
+Install in the **existing pdf-link-extractor repository**. The static website retains offline extraction and displays the latest server-side crawl results after GitHub deploys them.
 
-## Publish with GitHub Pages
+## Install (GitHub's web interface)
 
-1. Create a GitHub repository, for example `pdf-link-extractor`.
-2. Upload the extracted `index.html`, `README.md` and optional `.nojekyll` files to the root of the default branch. Do not upload the ZIP itself.
-3. Open the repository's Settings, then Pages.
-4. Under Build and deployment, select Deploy from a branch, choose the default branch and /(root), then save.
-5. Open the URL shown by GitHub Pages after deployment.
+1. Upload `index.html`, `crawler.py`, and `README.md` to the repository root; overwrite old index/README.
+2. In GitHub choose Add file > Create new file. Enter **.github/workflows/pdf-crawl.yml** in the filename field (the slash creates directories). Copy the full contents of the included `pdf-crawl.yml` from the ZIP into it, then commit to main. A root-level YAML file is not enough.
+3. Settings > Pages > Build and deployment > Source: **GitHub Actions**. Ensure Actions are enabled. If a github-pages environment requires approval, approve the deployment in its run.
+4. Open Actions > Crawl website for PDF links > Run workflow. Choose main, enter a public URL which permits automated access and link publication, choose a page cap (25 default), delay (10 seconds default), and confirm permission. Run.
+5. Watch the action status. When both jobs succeed, visit https://alihart-writes.github.io/pdf-link-extractor/ and refresh results.
+6. Download the bookmark HTML for Are.na. The action also saves a PDF-links artifact (GitHub Actions run > Artifacts).
 
-On the alihart-writes account, a repository called pdf-link-extractor would normally publish at:
-https://alihart-writes.github.io/pdf-link-extractor/
+## Important limits
 
-## Usage
-
-- Select locally saved HTML, XML, CSV, JSON or text files, or paste URLs/catalog text.
-- Supply the original page URL if relative links need resolving.
-- Extract and review results. Direct .pdf-pattern URLs and PDF-labelled candidate links are separated.
-- Export HTML bookmarks and import at https://www.are.na/import (if import is enabled for your account).
-
-The site does not crawl external servers, transmit uploaded/pasted data, retrieve files, or verify copyright/accessibility. It processes sources in the browser. GitHub Pages serves the application itself; the input files remain local in the page. Only export links you are entitled to redistribute. The tool does not bypass site access restrictions.
-
-No build tools, dependencies, tokens, accounts, or backend are required for the extractor itself.
+- Results are published on this public site. Each new successful deployment replaces the previous results; save exports to retain earlier runs.
+- Only one request at a time; minimum 10 seconds between requests; robots.txt crawl delay/request rate may increase this. 100 page maximum. Crawl stops at access denial, rate limits, explicit verification, network failure or an unavailable robots policy. No retries, proxies, logins or CAPTCHA solving.
+- Same-origin HTML navigation only. Linked PDF-pattern URLs and PDF-labelled candidates are recorded but PDF binaries are not downloaded or verified. Public links may still be copyrighted; the operator must have permission for their intended use.
+- GitHub Actions can take minutes. 25 pages at 10 seconds between requests takes at least roughly 4 minutes, plus deployment time.
+- If the page uses JavaScript-generated links, the crawler may not discover them. An HTML page URL is not itself a PDF.
+- No particular site is pre-authorized, and the crawler does not override blocked access.
