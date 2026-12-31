@@ -1,1 +1,5 @@
+name: Crawl website for PDF links
 
+on:
+  workflow_dispatch:
+    inputs:
