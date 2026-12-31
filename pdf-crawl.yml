@@ -1,0 +1,71 @@
+name: Crawl website for PDF links
+on:
+  workflow_dispatch:
+    inputs:
+      website:
+        description: "Public website URL (must permit automated crawling)"
+        required: true
+        type: string
+      pages:
+        description: "Maximum pages (1–100)"
+        required: true
+        default: "25"
+        type: string
+      delay:
+        description: "Seconds between requests (10–120)"
+        required: true
+        default: "10"
+        type: string
+      permission_confirmed:
+        description: "I confirm crawling and publication of discovered links are permitted"
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: pdf-crawler-pages
+  cancel-in-progress: false
+jobs:
+  crawl:
+    if: inputs.permission_confirmed
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare public website
+        run: |
+          mkdir -p public
+          cp index.html public/index.html
+      - name: Crawl links
+        env:
+          TARGET_URL: ${{ inputs.website }}
+          MAX_PAGES: ${{ inputs.pages }}
+          DELAY: ${{ inputs.delay }}
+        run: python3 crawler.py "$TARGET_URL" --pages "$MAX_PAGES" --delay "$DELAY" --output public --permission-confirmed
+      - name: Archive crawl results
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDF-links
+          path: |
+            public/pdf-links.html
+            public/pdf-links.txt
+            public/pdf-index.csv
+            public/crawl-results.json
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+  deploy:
+    needs: crawl
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy results to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
