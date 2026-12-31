@@ -1,5 +1,71 @@
+
 name: Crawl website for PDF links
 
 on:
   workflow_dispatch:
     inputs:
+      website:
+        description: Website URL
+        required: true
+        type: string
+      pages:
+        description: Maximum pages
+        default: "25"
+        type: string
+      delay:
+        description: Seconds between requests
+        default: "10"
+        type: string
+      permission_confirmed:
+        description: Crawling and publication are permitted
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  crawl:
+    if: ${{ inputs.permission_confirmed }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    environment:
+      name: github-pages
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare website
+        run: |
+          mkdir -p public
+          cp index.html public/index.html
+
+      - name: Crawl website
+        env:
+          WEBSITE: ${{ inputs.website }}
+          PAGES: ${{ inputs.pages }}
+          DELAY: ${{ inputs.delay }}
+        run: |
+          python3 crawler.py "$WEBSITE" \
+            --pages "$PAGES" \
+            --delay "$DELAY" \
+            --output public \
+            --permission-confirmed
+
+      - name: Save results
+        uses: actions/upload-artifact@v4
+        with:
+          name: PDF-links
+          path: public/
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+
+      - name: Deploy website
+        uses: actions/deploy-pages@v4
+
