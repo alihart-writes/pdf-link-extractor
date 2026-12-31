@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Autonomous Archive — PDF Link Extractor</title>
 <style>
@@ -11,7 +12,17 @@
 </head>
 <body>
 <header><div class="brand">The Autonomous Archive</div><h1>PDF link extractor</h1><p>Crawl permitted websites through GitHub Actions, or extract links from local sources. Export results for Are.na.</p></header>
-<section><h2>Live website crawl</h2><p>Run a crawl on GitHub, then return here to view and export the latest results. The crawl visits public HTML pages one at a time, respects robots.txt, and stops on access restrictions.</p><div class="actions"><a class="primary" style="display:inline-block;padding:10px 15px;border-radius:7px;text-decoration:none" href="https://github.com/alihart-writes/pdf-link-extractor/actions/workflows/pdf-crawl.yml">Run website crawl on GitHub</a><button id="refresh-live">Refresh latest results</button></div><p id="live-status" role="status">No crawl data loaded.</p><div id="live-exports" hidden><div class="actions"><a href="pdf-links.html" download>Are.na bookmark HTML</a><a href="pdf-links.txt" download>URL list</a><a href="pdf-index.csv" download>CSV index</a><a href="crawl-results.json" download>Full report</a></div><div class="scroll"><table><thead><tr><th>Title</th><th>Link</th><th>Classification</th></tr></thead><tbody id="live-results"></tbody></table></div></div><p class="note">Results are public on this GitHub Pages site. PDF files are not downloaded; direct PDF-pattern links appear in bookmark and TXT exports. PDF-labelled candidates appear in the CSV and report.</p></section><section><h2>Offline extraction — add sources</h2><label for="files">Saved HTML, CSV, JSON, XML or text files</label><input id="files" type="file" multiple accept=".html,.htm,.txt,.csv,.json,.xml,.md,.url,.tsv"><label for="paste">Or paste links, page HTML or catalog text</label><textarea id="paste" placeholder="Paste one or more URLs, HTML, CSV or JSON"></textarea><label for="base">Original page URL (optional)</label><input id="base" type="url" placeholder="https://example.org/catalog/"><small>Used only to resolve relative links. A saved HTML file's declared base URL takes precedence.</small>
+<section><h2>Live website crawl</h2>
+<form id="crawl-form" autocomplete="off">
+<label for="target-url">Website URL</label>
+<input id="target-url" type="url" placeholder="https://example.org/" required autocapitalize="none" autocomplete="off" spellcheck="false">
+<div style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:130px"><label for="page-limit">Maximum pages</label><input id="page-limit" type="number" min="1" max="100" value="25" required></div><div style="flex:1;min-width:130px"><label for="request-delay">Seconds between requests</label><input id="request-delay" type="number" min="10" max="120" value="10" required></div></div>
+<label><input id="permission" type="checkbox" required> The website permits automated crawling and publication of the discovered links.</label>
+<details id="auth-settings" open><summary>GitHub authorization</summary><p class="note">Create a fine-grained token restricted to the <strong>pdf-link-extractor</strong> repository, with Actions: read and write. Paste it here only on your trusted website. The token is kept in this page's memory and sent only to GitHub's API; it is not stored or included in exports.</p><label for="github-token">Fine-grained GitHub token</label><input id="github-token" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false" autocapitalize="none"><div class="actions"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a token</a><button type="button" id="forget-token">Clear authorization</button></div><p id="auth-status" class="note">Not connected</p></details>
+<div class="actions"><button type="submit" class="primary" id="start-live">Start crawl</button><button type="button" id="monitor-live" disabled>Check progress</button><button type="button" id="refresh-live">Refresh results</button></div>
+</form>
+<p id="run-status" role="status" aria-live="polite">Ready to start a crawl.</p><p id="run-link-wrap" hidden><a id="run-link" href="#" target="_blank" rel="noopener noreferrer">View GitHub run details</a></p>
+<div style="border-top:1px solid var(--border);padding-top:14px;margin-top:14px"><h2>Latest published results</h2><p id="live-status" role="status">No crawl data loaded.</p><div id="live-exports" hidden><div class="actions"><a href="pdf-links.html" download>Are.na bookmark HTML</a><a href="pdf-links.txt" download>URL list</a><a href="pdf-index.csv" download>CSV index</a><a href="crawl-results.json" download>Full report</a></div><div class="scroll"><table><thead><tr><th>Title</th><th>Link</th><th>Classification</th></tr></thead><tbody id="live-results"></tbody></table></div></div><p class="note">Crawl results are published here after the GitHub workflow deploys them. Each successful deployment replaces the prior results. The crawler does not download PDF files or bypass access restrictions.</p></div></section><section><h2>Offline extraction — add sources</h2><label for="files">Saved HTML, CSV, JSON, XML or text files</label><input id="files" type="file" multiple accept=".html,.htm,.txt,.csv,.json,.xml,.md,.url,.tsv"><label for="paste">Or paste links, page HTML or catalog text</label><textarea id="paste" placeholder="Paste one or more URLs, HTML, CSV or JSON"></textarea><label for="base">Original page URL (optional)</label><input id="base" type="url" placeholder="https://example.org/catalog/"><small>Used only to resolve relative links. A saved HTML file's declared base URL takes precedence.</small>
 <div class="actions"><button class="primary" id="extract">Extract PDF links</button><button id="clear">Clear</button></div><p id="status" role="status" aria-live="polite"></p></section>
 <section><h2>2. Review results</h2><div class="stats"><div><small>PDF-pattern URLs</small><strong id="confirmed">0</strong></div><div><small>PDF-labelled candidates</small><strong id="candidates">0</strong></div><div><small>Duplicates removed</small><strong id="duplicates">0</strong></div><div><small>Unresolved links</small><strong id="unresolved">0</strong></div></div>
 <p class="note">A PDF-pattern URL has a .pdf path; a candidate is an HTML link explicitly marked as PDF but without a .pdf path. These classifications are not live accessibility or rights checks. Export only links you are entitled to redistribute.</p><label><input type="checkbox" id="include"> Include unverified PDF-labelled candidates in exports</label><div class="scroll"><table><thead><tr><th>Title / label</th><th>URL</th><th>Classification</th><th>Source</th></tr></thead><tbody id="results"></tbody></table></div><p id="preview"></p></section>
@@ -97,10 +108,98 @@ const data=await response.json(), direct=data.links.filter(x=>x.classification==
 el('live-status').textContent='Status: '+data.status+' | '+data.pages_visited+' pages visited | '+direct+' PDF-pattern URLs | '+(data.links.length-direct)+' candidates | '+new Date(data.finished_utc).toLocaleString()+(data.reason?' | '+data.reason:'');
 const tbody=el('live-results');tbody.replaceChildren();
 for(const item of data.links.slice(0,500)){const tr=document.createElement('tr');for(const x of [item.title,item.url,item.classification]){const td=document.createElement('td');td.textContent=x;td.className='url';tr.append(td)}tbody.append(tr)}
-el('live-exports').hidden=false;
+el('live-exports').hidden=false;return data;
 }catch(e){el('live-status').textContent='No published crawl results yet. Run the workflow, wait for deployment, then refresh.';el('live-exports').hidden=true;}
 }
 el('refresh-live').onclick=loadLive;loadLive();
+const apiBase='https://api.github.com/repos/alihart-writes/pdf-link-extractor';
+const workflowPath='/actions/workflows/pdf-crawl.yml';
+let pageToken='', activeRun=null, starting=false, pollTimer=null, polling=false, submittedAt=0, fallbackDiscovery=false, beforeRunIds=new Set();
+function authText(message){el('auth-status').textContent=message;}
+function statusText(message){el('run-status').textContent=message;}
+function lockAuthorization(){pageToken='';el('github-token').value='';authText('Authorization cleared. Enter a token to start another crawl.');}
+el('forget-token').onclick=lockAuthorization;
+function takeToken(){
+ const typed=el('github-token').value.trim();
+ if(typed){if(!typed.startsWith('github_pat_'))throw Error('Use a fine-grained token beginning with github_pat_.');pageToken=typed;el('github-token').value='';authText('Authorization held in this tab only.');el('auth-settings').open=false;}
+ if(!pageToken)throw Error('Enter a fine-grained GitHub token first.');
+ return pageToken;
+}
+async function api(path, options={}){
+ const headers={Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2026-03-10'};
+ if(pageToken)headers.Authorization='Bearer '+pageToken;
+ if(options.body)headers['Content-Type']='application/json';
+ const response=await fetch(apiBase+path,{...options,headers,cache:'no-store',redirect:'error',credentials:'omit'});
+ if(!response.ok){
+ const code=response.status;
+ if(code===401)throw Error('GitHub rejected the token. Check that it is valid and has not expired.');
+ if(code===403)throw Error('GitHub refused the request. Check the token repository selection, Actions permission, organization approval or API rate limits.');
+ if(code===404)throw Error('Workflow not found. Check the token repository and that pdf-crawl.yml exists on main.');
+ if(code===422)throw Error('GitHub rejected the workflow inputs. Confirm the workflow uses the latest field names.');
+ throw Error('GitHub returned HTTP '+code+'.');
+ }
+ return response.status===204?null:await response.json();
+}
+function attachRun(id){activeRun=Number(id);if(!Number.isSafeInteger(activeRun)||activeRun<1)throw Error('Invalid run ID returned by GitHub.');
+ el('run-link').href='https://github.com/alihart-writes/pdf-link-extractor/actions/runs/'+activeRun;
+ el('run-link-wrap').hidden=false;el('monitor-live').disabled=false;
+}
+function schedulePoll(ms=10000){clearTimeout(pollTimer);pollTimer=setTimeout(checkProgress,ms);}
+function stopPolling(){clearTimeout(pollTimer);el('start-live').disabled=false;el('monitor-live').disabled=true;}
+async function checkProgress(){
+ if(polling||(!activeRun&&!fallbackDiscovery))return;
+ polling=true;
+ try{
+ if(fallbackDiscovery&&!activeRun){
+ const data=await api(workflowPath+'/runs?event=workflow_dispatch&branch=main&per_page=10');
+ const candidates=(data.workflow_runs||[]).filter(r=>!beforeRunIds.has(r.id)&&Date.parse(r.created_at)>=submittedAt-15000);
+ if(candidates.length>1){fallbackDiscovery=false;stopPolling();statusText('Several new runs appeared; cannot identify yours safely. Refresh published results when your crawl finishes.');return;}
+ if(candidates.length===0){
+ if(Date.now()-submittedAt>120000){fallbackDiscovery=false;stopPolling();statusText('GitHub accepted the request, but no run was identified. Check workflow history before trying again.');return;}
+ statusText('GitHub accepted the crawl. Waiting for the run to appear…');schedulePoll();return;
+ }
+ attachRun(candidates[0].id);fallbackDiscovery=false;
+ }
+ const run=await api('/actions/runs/'+activeRun);
+ if(run.status==='completed'){
+ stopPolling();
+ if(run.conclusion==='success'){statusText('Workflow completed. Loading published crawl results…');await waitForPublication(submittedAt);}
+ else statusText('Workflow finished: '+(run.conclusion||'unknown')+'. Open run details for the error.');
+ activeRun=null;
+ }else{statusText('GitHub run #'+run.run_number+': '+(run.status||'pending')+'. The crawler runs in the background.');schedulePoll();}
+ }catch(e){statusText('Progress check stopped: '+e.message+' Your crawl may still be running. Use Check progress to retry.');clearTimeout(pollTimer);el('monitor-live').disabled=false;}
+ finally{polling=false;}
+}
+async function waitForPublication(sentAt){
+ for(let i=0;i<6;i++){
+  const data=await loadLive();
+  if(data&&Date.parse(data.finished_utc)>=sentAt-15000){statusText('Workflow completed. New results published: '+data.status+'.');return;}
+  if(i<5)await new Promise(resolve=>setTimeout(resolve,5000));
+ }
+ statusText('Workflow succeeded, but fresh results have not appeared yet. Refresh results in a moment.');
+}
+el('monitor-live').onclick=()=>{clearTimeout(pollTimer);checkProgress();};
+el('crawl-form').addEventListener('submit',async event=>{
+ event.preventDefault();if(starting||activeRun||fallbackDiscovery)return;starting=true;
+ el('start-live').disabled=true;el('run-link-wrap').hidden=true;
+ try{
+ let target;try{target=new URL(el('target-url').value.trim());}catch{throw Error('Enter a valid website URL.');}
+ if(!['https:','http:'].includes(target.protocol)||target.username||target.password)throw Error('Use a public HTTP or HTTPS URL without credentials.');
+ const pages=Number(el('page-limit').value),delay=Number(el('request-delay').value);
+ if(!Number.isInteger(pages)||pages<1||pages>100||!Number.isInteger(delay)||delay<10||delay>120)throw Error('Choose 1–100 pages and 10–120 seconds between requests.');
+ if(!el('permission').checked)throw Error('Confirm permission only for websites that permit crawling and publication.');
+ takeToken();
+ statusText('Connecting to GitHub…');
+ // Identify the most recent runs before dispatch, if older API versions return no run ID.
+ const previous=await api(workflowPath+'/runs?event=workflow_dispatch&branch=main&per_page=10');
+ beforeRunIds=new Set((previous.workflow_runs||[]).map(r=>r.id));
+ submittedAt=Date.now();
+ const result=await api(workflowPath+'/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{website:target.href,pages:String(pages),delay:String(delay),permission_confirmed:true}})});
+ if(result&&result.workflow_run_id){attachRun(result.workflow_run_id);}else{fallbackDiscovery=true;el('monitor-live').disabled=false;}
+ statusText('Crawl accepted by GitHub. Waiting for progress…');schedulePoll(2500);
+ }catch(e){statusText('Could not confirm crawl start: '+e.message+' Check workflow history before retrying if the connection failed.');el('start-live').disabled=false;}
+ finally{starting=false;}
+});
 </script>
 </body>
 </html>
